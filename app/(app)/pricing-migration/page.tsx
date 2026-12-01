@@ -5,7 +5,7 @@ import MigrationTable from '@/components/pricing-migration/MigrationTable';
 import type { MigrationResult } from '@/lib/pricing-migration/migration/types';
 import type { AlreadyUpdatedRow } from '@/components/pricing-migration/MigrationTable';
 
-type Row = MigrationResult | { opportunityId: string; opportunityName: string; error: string };
+type Row = MigrationResult | { opportunityId: string; opportunityName: string; error: string; renewalProductsConfirmed?: boolean | null };
 
 const CACHE_KEY = 'renewal_migration_cache';
 

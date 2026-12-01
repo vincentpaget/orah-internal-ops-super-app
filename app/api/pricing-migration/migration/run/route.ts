@@ -90,6 +90,7 @@ export async function GET(req: NextRequest) {
           error: hasUnlinkedLineItems
             ? 'One or more line items have no DB_Account_ExtID__c — manual review required'
             : 'No OpportunityLineItems found',
+          renewalProductsConfirmed: opp.Renewal_Products_Approved__c ?? null,
         });
         continue;
       }
@@ -144,6 +145,7 @@ export async function GET(req: NextRequest) {
             opportunityId: opp.Id,
             opportunityName: opp.Name,
             error: `DB Account with Analytics_Group_ID__c = '${extId}' not found`,
+            renewalProductsConfirmed: opp.Renewal_Products_Approved__c ?? null,
           });
           continue;
         }

@@ -8,6 +8,7 @@ interface ErrorRow {
   opportunityId: string;
   opportunityName: string;
   error: string;
+  renewalProductsConfirmed?: boolean | null;
 }
 
 export interface OliLine {
@@ -51,8 +52,9 @@ type RenderRow =
 type RowStatus = 'todo' | 'in-progress' | 'done' | 'error';
 type TabValue = 'all' | RowStatus;
 
-type SortKey = 'opportunityName' | 'pricebook' | 'closeDate' | 'stage' | 'status' | 'flagCount';
+type SortKey = 'opportunityName' | 'pricebook' | 'closeDate' | 'stage' | 'productsApproved' | 'status' | 'flagCount';
 type FlagFilter = 'all' | 'has-flags' | 'no-flags';
+type ApprovedFilter = 'all' | 'approved' | 'not-approved';
 
 interface FlagItem { label: string; color: 'red' | 'amber' | 'purple' | 'orange' }
 
@@ -74,13 +76,18 @@ function rowId(row: RenderRow): string {
   return row.data.opportunityId;
 }
 
+// Renewal_Products_Approved__c = true (or approved this session) means the opp is
+// done, even if it is still on a legacy pricebook — that just means it was excluded
+// from the migration.
+function isProductsApproved(row: RenderRow, confirmedIds: Set<string>): boolean {
+  return confirmedIds.has(row.data.opportunityId) || row.data.renewalProductsConfirmed === true;
+}
+
 function deriveStatus(row: RenderRow, confirmedIds: Set<string>): RowStatus {
+  if (isProductsApproved(row, confirmedIds)) return 'done';
   if (row.kind === 'error') return 'error';
   if (row.kind === 'result') return 'todo';
-  const id = row.data.opportunityId;
-  const confirmed = confirmedIds.has(id) || row.data.renewalProductsConfirmed === true;
-  if (row.kind === 'approved') return confirmed ? 'done' : 'in-progress';
-  return confirmed ? 'done' : 'in-progress';
+  return 'in-progress';
 }
 
 function fmtNum(n: number | null): string {
@@ -128,6 +135,7 @@ function sortValue(row: RenderRow, key: SortKey, confirmedIds: Set<string>): str
     return order[deriveStatus(row, confirmedIds)];
   }
   if (key === 'flagCount') return deriveFlags(row).length;
+  if (key === 'productsApproved') return isProductsApproved(row, confirmedIds) ? 1 : 0;
   if (row.kind === 'error') return '';
   if (key === 'closeDate') return row.data.closeDate ?? '';
   if (key === 'stage') return row.kind === 'updated' ? (row.data.stageName ?? '') : row.data.stageName ?? '';
@@ -141,6 +149,7 @@ export default function MigrationTable({ results, updatedOpps, instanceUrl, pric
   const stagePickerRef = useRef<HTMLDivElement>(null);
   const [closeDateFilter, setCloseDateFilter] = useState<'All' | 'Next 7 days' | 'Next 30 days' | 'Next 60 days' | 'Next 90 days' | 'Past due'>('All');
   const [flagFilter, setFlagFilter] = useState<FlagFilter>('all');
+  const [approvedFilter, setApprovedFilter] = useState<ApprovedFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [selectedNoDataOpp, setSelectedNoDataOpp] = useState<{ opportunityId: string; opportunityName: string; closeDate: string | null } | null>(null);
@@ -191,7 +200,7 @@ export default function MigrationTable({ results, updatedOpps, instanceUrl, pric
     return a.localeCompare(b);
   });
 
-  const filteredByNonTab = allRows.filter(row => matchStage(row) && matchCloseDate(row) && matchFlagCount(row) && matchSearch(row));
+  const filteredByNonTab = allRows.filter(row => matchStage(row) && matchCloseDate(row) && matchFlagCount(row) && matchApproved(row) && matchSearch(row));
 
   const counts: Record<TabValue, number> = {
     all:           filteredByNonTab.length,
@@ -231,12 +240,18 @@ export default function MigrationTable({ results, updatedOpps, instanceUrl, pric
     return flagFilter === 'has-flags' ? count > 0 : count === 0;
   }
 
+  function matchApproved(row: RenderRow): boolean {
+    if (approvedFilter === 'all') return true;
+    const approved = isProductsApproved(row, sessionConfirmedIds);
+    return approvedFilter === 'approved' ? approved : !approved;
+  }
+
   function matchSearch(row: RenderRow): boolean {
     if (!searchQuery.trim()) return true;
     return row.data.opportunityName.toLowerCase().includes(searchQuery.toLowerCase().trim());
   }
 
-  const filtered = allRows.filter(row => matchTab(row) && matchStage(row) && matchCloseDate(row) && matchFlagCount(row) && matchSearch(row));
+  const filtered = allRows.filter(row => matchTab(row) && matchStage(row) && matchCloseDate(row) && matchFlagCount(row) && matchApproved(row) && matchSearch(row));
 
   const sorted = [...filtered].sort((a, b) => {
     const av = sortValue(a, sortKey, sessionConfirmedIds);
@@ -362,6 +377,18 @@ export default function MigrationTable({ results, updatedOpps, instanceUrl, pric
           <option value="no-flags">No Flags</option>
         </select>
 
+        <select
+          value={approvedFilter}
+          onChange={e => setApprovedFilter(e.target.value as ApprovedFilter)}
+          className={`px-2.5 py-1 text-sm border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-300 transition-colors ${
+            approvedFilter !== 'all' ? 'border-blue-400 text-blue-700' : 'border-gray-300 text-gray-700'
+          }`}
+        >
+          <option value="all">Products Approved: All</option>
+          <option value="approved">Products Approved: Yes</option>
+          <option value="not-approved">Products Approved: No</option>
+        </select>
+
         {sorted.length < allRows.length && (
           <span className="text-xs text-gray-400 ml-1">{sorted.length} of {allRows.length} shown</span>
         )}
@@ -404,6 +431,7 @@ export default function MigrationTable({ results, updatedOpps, instanceUrl, pric
               <SortTh label="Stage"          col="stage"           sortKey={sortKey} sortDir={sortDir} onSort={handleSort} />
               <th className="px-3 py-2 text-left text-xs font-medium text-gray-600 whitespace-nowrap">No Auto Renew</th>
               <th className="px-3 py-2 text-left text-xs font-medium text-gray-600 whitespace-nowrap">Type</th>
+              <SortTh label="Renewal Products Approved" col="productsApproved" sortKey={sortKey} sortDir={sortDir} onSort={handleSort} />
               <SortTh label="Status"         col="status"          sortKey={sortKey} sortDir={sortDir} onSort={handleSort} />
               <SortTh label="Flags"          col="flagCount"       sortKey={sortKey} sortDir={sortDir} onSort={handleSort} className="min-w-[280px]" />
             </tr>
@@ -462,6 +490,11 @@ export default function MigrationTable({ results, updatedOpps, instanceUrl, pric
                   </td>
                   <td className="px-3 py-3 text-gray-600 whitespace-nowrap text-sm">{type ?? '—'}</td>
                   <td className="px-3 py-3 whitespace-nowrap">
+                    {isProductsApproved(row, sessionConfirmedIds)
+                      ? <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">Yes</span>
+                      : <span className="text-gray-300 text-sm">—</span>}
+                  </td>
+                  <td className="px-3 py-3 whitespace-nowrap">
                     <StatusBadge status={status} />
                   </td>
                   <td className="px-3 py-3">
@@ -480,7 +513,7 @@ export default function MigrationTable({ results, updatedOpps, instanceUrl, pric
             })}
             {sorted.length === 0 && (
               <tr>
-                <td colSpan={13} className="px-4 py-10 text-center text-gray-400 text-sm">
+                <td colSpan={14} className="px-4 py-10 text-center text-gray-400 text-sm">
                   No opportunities match the current filters.
                 </td>
               </tr>
