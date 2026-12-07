@@ -4,6 +4,7 @@ import { getRenewalFlags } from '@/lib/csHygiene'
 import CsPipelineShell from '@/components/cs-pipeline/CsPipelineShell'
 import type { SFRenewalOpp, SFExpansionOpp } from '@/lib/types'
 import type { CsPicklists } from '@/lib/salesforce'
+import { isSalesforceConfigured } from '@/lib/sf-integration'
 
 interface Props {
   searchParams: Promise<{
@@ -50,7 +51,7 @@ export default async function CsPipelinePage({ searchParams }: Props) {
   let expansionOpps: SFExpansionOpp[] = MOCK_EXPANSIONS
   let picklists: Record<'renewal' | 'expansion', CsPicklists> | null = null
 
-  if (process.env.SF_USERNAME || process.env.SF_ACCESS_TOKEN) {
+  if (isSalesforceConfigured()) {
     try {
       const { fetchRenewals, fetchExpansions } = await import('@/lib/salesforce')
       if (isRenewalsView || isAllView || isClosingSoonView || isRenewalsDueSoonView) {

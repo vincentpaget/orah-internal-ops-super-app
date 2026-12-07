@@ -1,26 +1,7 @@
-import { Connection } from 'jsforce'
 import type { SFOpportunity, SFRenewalOpp, SFExpansionOpp } from './types'
+import { getIntegrationConn } from './sf-integration'
 
-let _conn: Connection | null = null
-
-export async function getConn(): Promise<Connection> {
-  if (_conn) return _conn
-  let conn: Connection
-  if (process.env.SF_ACCESS_TOKEN && process.env.SF_INSTANCE_URL) {
-    conn = new Connection({
-      accessToken: process.env.SF_ACCESS_TOKEN,
-      instanceUrl: process.env.SF_INSTANCE_URL,
-    })
-  } else {
-    conn = new Connection({ loginUrl: process.env.SF_LOGIN_URL ?? 'https://login.salesforce.com' })
-    await conn.login(
-      process.env.SF_USERNAME!,
-      (process.env.SF_PASSWORD ?? '') + (process.env.SF_SECURITY_TOKEN ?? '')
-    )
-  }
-  _conn = conn
-  return _conn
-}
+export const getConn = getIntegrationConn
 
 function mapRecord(r: Record<string, unknown>): SFOpportunity {
   const owner = r.Owner as Record<string, unknown> | null

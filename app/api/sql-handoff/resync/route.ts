@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { verifyJWT } from '@/lib/session'
 import { quarterStart } from '@/lib/sql-handoff/logic'
+import { isSalesforceConfigured } from '@/lib/sf-integration'
 
 export async function GET() {
   const cookieStore = await cookies()
@@ -10,7 +11,7 @@ export async function GET() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  if (!process.env.SF_USERNAME && !process.env.SF_ACCESS_TOKEN) {
+  if (!isSalesforceConfigured()) {
     const { MOCK_SQL_HANDOFF_OPPORTUNITIES, MOCK_SQL_DASHBOARD_HISTORY, MOCK_NURTURING_OPPORTUNITIES } = await import('@/lib/sql-handoff/mockData')
     return NextResponse.json({
       success: true, opportunities: MOCK_SQL_HANDOFF_OPPORTUNITIES, history: MOCK_SQL_DASHBOARD_HISTORY,

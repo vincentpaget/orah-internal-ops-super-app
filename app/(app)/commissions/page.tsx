@@ -7,6 +7,7 @@ import { fetchCompPlanSettings, fetchSettingsConfig } from '@/lib/commissions/co
 import { DEFAULT_SETTINGS_QUARTERS, DEFAULT_SETTINGS_REPS } from '@/lib/commissions/settingsConfig'
 import type { CompPlanSettings, SFCommissionOpportunity } from '@/lib/commissions/types'
 import CommissionsClient from '@/components/commissions/CommissionsClient'
+import { isSalesforceConfigured } from '@/lib/sf-integration'
 
 interface Props {
   searchParams: Promise<{ owner?: string; quarters?: string }>
@@ -33,7 +34,7 @@ export default async function CommissionsPage({ searchParams }: Props) {
   let pendingDeals: SFCommissionOpportunity[] = []
   let paidDeals: SFCommissionOpportunity[] = []
 
-  const sfConfigured = Boolean(process.env.SF_USERNAME || process.env.SF_ACCESS_TOKEN)
+  const sfConfigured = isSalesforceConfigured()
 
   if (sfConfigured) {
     if (permissions.isAdmin) {

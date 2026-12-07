@@ -4,6 +4,7 @@ import { postCsHygiene } from '@/lib/slack'
 import { getPeriodRange } from '@/lib/pipeline'
 import { MOCK_RENEWALS, MOCK_EXPANSIONS } from '@/lib/mockData'
 import type { SFRenewalOpp, SFExpansionOpp } from '@/lib/types'
+import { isSalesforceConfigured } from '@/lib/sf-integration'
 
 const EXCLUDED_ACCOUNT = '0017F00000XJtiAQAT'
 
@@ -59,7 +60,7 @@ async function handler() {
     let renewals: SFRenewalOpp[] = MOCK_RENEWALS
     let expansions: SFExpansionOpp[] = MOCK_EXPANSIONS
 
-    if (process.env.SF_USERNAME || process.env.SF_ACCESS_TOKEN) {
+    if (isSalesforceConfigured()) {
       const { fetchRenewals, fetchExpansions } = await import('@/lib/salesforce')
       const year = new Date().getFullYear().toString()
       ;[renewals, expansions] = await Promise.all([fetchRenewals(year), fetchExpansions(year)])

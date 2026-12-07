@@ -1,26 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { cookies } from 'next/headers'
 import { verifyJWT } from '@/lib/session'
-
-const SF_LOGIN_URL = 'https://login.salesforce.com/services/Soap/u/56.0'
+import { getIntegrationToken } from '@/lib/sf-integration'
 
 interface SFSession { sessionId: string; serverUrl: string; instanceUrl: string }
 
+// SOAP calls (merge, query) still work: an OAuth access token is a valid SOAP sessionId.
+// Only the SOAP login() call itself was retired, so authenticate via client credentials.
 async function sfLogin(): Promise<SFSession> {
-  const xml = `<?xml version="1.0" encoding="utf-8"?>
-<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:urn="urn:partner.soap.sforce.com">
-  <soapenv:Body><urn:login>
-    <urn:username>${process.env.SF_USERNAME}</urn:username>
-    <urn:password>${process.env.SF_PASSWORD}${process.env.SF_SECURITY_TOKEN}</urn:password>
-  </urn:login></soapenv:Body>
-</soapenv:Envelope>`
-  const res = await fetch(SF_LOGIN_URL, { method: 'POST', headers: { 'Content-Type': 'text/xml', SOAPAction: 'login' }, body: xml })
-  const text = await res.text()
-  if (text.includes('<faultcode>')) throw new Error(text.match(/<faultstring>([\s\S]*?)<\/faultstring>/)?.[1] ?? 'SF login failed')
-  const sessionId = text.match(/<sessionId>(.*?)<\/sessionId>/)?.[1] ?? ''
-  const serverUrl = text.match(/<serverUrl>(.*?)<\/serverUrl>/)?.[1] ?? ''
-  const instanceUrl = serverUrl.replace(/\/services\/Soap.*$/, '')
-  return { sessionId, serverUrl, instanceUrl }
+  const { accessToken, instanceUrl } = await getIntegrationToken()
+  return { sessionId: accessToken, serverUrl: `${instanceUrl}/services/Soap/u/56.0`, instanceUrl }
 }
 
 async function soapCall(session: SFSession, body: string): Promise<string> {

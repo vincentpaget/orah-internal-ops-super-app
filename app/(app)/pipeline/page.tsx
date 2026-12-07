@@ -11,6 +11,7 @@ import ZeroBoard from '@/components/pipeline/ZeroBoard'
 import PipelineFilters from '@/components/pipeline/PipelineFilters'
 import UnmappedStagesBanner from '@/components/pipeline/UnmappedStagesBanner'
 import Link from 'next/link'
+import { isSalesforceConfigured } from '@/lib/sf-integration'
 
 interface Props {
   searchParams: Promise<{ rep?: string; period?: string }>
@@ -32,7 +33,7 @@ export default async function PipelinePage({ searchParams }: Props) {
   let sfError: string | null = null
   let rawOpps = MOCK_OPPS.filter(o => o.CloseDate >= start && o.CloseDate <= end)
 
-  if (process.env.SF_USERNAME || process.env.SF_ACCESS_TOKEN) {
+  if (isSalesforceConfigured()) {
     try {
       const { fetchOpportunities } = await import('@/lib/salesforce')
       rawOpps = await fetchOpportunities(start, end)
